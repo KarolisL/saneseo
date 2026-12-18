@@ -4,7 +4,6 @@
 { paseo }:
 {
   config,
-  options,
   lib,
   pkgs,
   ...
@@ -103,7 +102,7 @@ in
     lib.mkMerge [
       # The default package is only usable if audits/paseo/<rev>.md holds a CLEAN
       # seal for the exact upstream commit (scripts/audit-paseo).
-      (lib.mkIf (!options.services.paseo.package.isDefined && paseo ? rev) {
+      (lib.mkIf (cfg.package == paseo.packages.${pkgs.stdenv.hostPlatform.system}.paseo && paseo ? rev) {
         assertions = [
           {
             assertion =

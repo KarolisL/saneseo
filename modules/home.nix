@@ -2,7 +2,6 @@
 { paseo }:
 {
   config,
-  options,
   lib,
   pkgs,
   ...
@@ -129,7 +128,7 @@ in
   config = lib.mkIf cfg.enable {
     # A pin is only usable if a CLEAN audit for that exact commit is committed
     # under audits/ (produced by scripts/audit-plugin).
-    assertions = lib.optional (cfg.package != null && options.programs.paseo.package.isDefined == false && paseo ? rev) {
+    assertions = lib.optional (cfg.package != null && cfg.package == paseo.packages.${pkgs.stdenv.hostPlatform.system}.paseo && paseo ? rev) {
       assertion = builtins.pathExists (../audits + "/paseo/${paseo.rev}.md") && lib.hasInfix "\nVERDICT: CLEAN\n" (builtins.readFile (../audits + "/paseo/${paseo.rev}.md"));
       message = "saneseo: no CLEAN audit for paseo at ${paseo.rev}. Run scripts/audit-paseo ${paseo.rev}";
     } ++ map (

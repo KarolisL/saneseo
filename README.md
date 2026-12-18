@@ -30,3 +30,14 @@ programs.paseo = {
 
 Plugins are trusted, unsandboxed code; only list sources you have read.
 Removing a plugin from the list does not uninstall it.
+
+## Verified plugins
+
+Pinned (by commit) third-party plugins, enabled by name:
+
+```nix
+programs.paseo.verifiedPlugins.better-paseo.enable = true;
+programs.paseo.verifiedPlugins.sidebar-organizer.enable = true;
+```
+
+The catalog is `modules/verified-plugins.nix`; override a pin with `.ref`.

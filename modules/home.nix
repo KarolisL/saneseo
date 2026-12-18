@@ -29,6 +29,14 @@ let
     };
   };
 
+  catalog = import ./verified-plugins.nix;
+  verified = lib.mapAttrsToList (_: v: v) (
+    lib.filterAttrs (_: v: v.enable) (
+      lib.mapAttrs (name: v: catalog.${name} // { inherit (v) enable; ref = if v.ref != null then v.ref else catalog.${name}.ref; }) cfg.verifiedPlugins
+    )
+  );
+  allPlugins = cfg.plugins ++ map (v: removeAttrs v [ "enable" ]) verified;
+
   normalize = p: if builtins.isString p then { source = p; } else p;
 
   idOf =
@@ -80,6 +88,28 @@ in
       description = "Paseo home (daemon state and config.json).";
     };
 
+    verifiedPlugins = lib.mkOption {
+      default = { };
+      description = "Pinned third-party plugins; set `<name>.enable = true`. Available: ${lib.concatStringsSep ", " (lib.attrNames catalog)}.";
+      type = lib.types.submodule { options = lib.mapAttrs (
+      name: _:
+      lib.mkOption {
+        default = { };
+        description = "Pinned third-party plugin ${name} (${catalog.${name}.source}).";
+        type = lib.types.submodule {
+          options = {
+            enable = lib.mkEnableOption name;
+            ref = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "Override the pinned git ref.";
+            };
+          };
+        };
+      }
+    ) catalog; };
+    };
+
     plugins = lib.mkOption {
       type = lib.types.listOf (lib.types.either lib.types.str pluginType);
       default = [ ];
@@ -98,7 +128,7 @@ in
   config = lib.mkIf cfg.enable {
     home.packages = lib.optional (cfg.package != null) cfg.package;
 
-    home.activation.paseoPlugins = lib.mkIf (cfg.plugins != [ ]) (
+    home.activation.paseoPlugins = lib.mkIf (allPlugins != [ ]) (
       lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         export PATH=${lib.makeBinPath [ pkgs.jq pkgs.gnugrep pkgs.coreutils ]}:$PATH
         export PASEO_HOME=${lib.escapeShellArg cfg.home}
@@ -109,7 +139,7 @@ in
           jq '.pluginsEnabled = true' "$conf" > "$conf.tmp" && mv "$conf.tmp" "$conf"
           echo "paseo: enabled plugins in $conf (run 'paseo reload' if the daemon is running)"
         fi
-        ${lib.concatMapStrings installLine cfg.plugins}
+        ${lib.concatMapStrings installLine allPlugins}
       ''
     );
   };

@@ -41,3 +41,10 @@ programs.paseo.verifiedPlugins.sidebar-organizer.enable = true;
 ```
 
 The catalog is `modules/verified-plugins.nix`; override a pin with `.ref`.
+
+## Updating
+
+`scripts/update-all [--dry-run] [--no-paseo] [--only <name>] [--consumer <dir>]`
+audits paseo and every verified plugin at upstream HEAD, seals the clean ones
+under `audits/` (staged, not committed), and moves the pins. Then review,
+commit, push, and run `nix flake update saneseo` in the consumer.

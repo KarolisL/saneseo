@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Update + audit paseo and every verified plugin to the latest upstream commit.
+#
+#   scripts/update-all [--dry-run] [--no-paseo] [--only <name>]... [--consumer <dir>]
+#
+#   --dry-run          only show what is out of date
+#   --no-paseo         skip the paseo package
+#   --only <name>      limit plugins to <name> (repeatable); "paseo" selects paseo
+#   --consumer <dir>   after paseo is sealed, move paseo's pin in that flake
+#                      (nix flake lock --override-input paseo ...)
+#
+# Per target: audit via scripts/audit-plugin / scripts/audit-paseo (LLM, honours
+# AUDIT_CMD). Sealed results are staged, never committed. Exit 1 if any target
+# was rejected. Afterwards: review `git diff --staged`, commit, push, then in the
+# consumer run `nix flake update saneseo`.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
+
+dry=0; paseo=1; consumer=""; only=()
+while [ $# -gt 0 ]; do case $1 in
+  --dry-run) dry=1;; --no-paseo) paseo=0;;
+  --only) only+=("$2"); shift;; --consumer) consumer=$2; shift;;
+  *) echo "unknown arg $1" >&2; exit 2;; esac; shift; done
+want() { [ ${#only[@]} -eq 0 ] || printf '%s\n' "${only[@]}" | grep -qx "$1"; }
+
+failed=(); done_=(); uptodate=()
+
+if [ $paseo -eq 1 ] && want paseo; then
+  head=$(git ls-remote https://github.com/getpaseo/paseo.git HEAD | cut -f1)
+  if [ -f "audits/paseo/$head.md" ]; then uptodate+=("paseo@${head:0:7}")
+  elif [ $dry -eq 1 ]; then echo "would audit paseo -> $head"
+  elif scripts/audit-paseo "$head"; then
+    done_+=("paseo@${head:0:7}")
+    [ -n "$consumer" ] && (cd "$consumer" && nix flake lock --override-input paseo "github:getpaseo/paseo/$head")
+  else failed+=("paseo@${head:0:7}"); fi
+fi
+
+for name in $(nix eval --json --file modules/verified-plugins.nix --apply builtins.attrNames | jq -r '.[]'); do
+  want "$name" || continue
+  source=$(nix eval --raw --file modules/verified-plugins.nix "$name.source")
+  head=$(git ls-remote "https://github.com/${source#github:}.git" HEAD | cut -f1)
+  if [ -f "audits/$name/$head.md" ]; then uptodate+=("$name@${head:0:7}")
+  elif [ $dry -eq 1 ]; then echo "would audit $name -> $head"
+  elif scripts/audit-plugin "$name" "$head"; then done_+=("$name@${head:0:7}")
+  else failed+=("$name@${head:0:7}"); fi
+done
+
+echo; echo "up to date: ${uptodate[*]:-none}"
+echo "sealed:     ${done_[*]:-none}"
+echo "REJECTED:   ${failed[*]:-none}"
+[ ${#done_[@]} -gt 0 ] && echo "Review: git diff --staged; then commit, push, and 'nix flake update saneseo' in the consumer."
+[ ${#failed[@]} -eq 0 ]

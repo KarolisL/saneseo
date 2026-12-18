@@ -1,0 +1,116 @@
+# home-manager module: install the Paseo CLI and declaratively manage plugins.
+{ paseo }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.programs.paseo;
+
+  pluginType = lib.types.submodule {
+    options = {
+      source = lib.mkOption {
+        type = lib.types.str;
+        description = "Registry owner/slug, npm:/github:/git source, or absolute directory.";
+      };
+      id = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Runtime plugin ID. Defaults to the last path segment of source.";
+      };
+      ref = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Git branch, tag, or commit.";
+      };
+    };
+  };
+
+  normalize = p: if builtins.isString p then { source = p; } else p;
+
+  idOf =
+    p:
+    if p.id != null then
+      p.id
+    else
+      lib.last (lib.splitString "/" (lib.head (lib.splitString "@" (lib.removePrefix "npm:" p.source))));
+
+  installLine =
+    raw:
+    let
+      p = normalize raw;
+      full = { id = null; ref = null; } // p;
+      id = idOf full;
+    in
+    ''
+      if ! ${cfg.cli} plugin ls 2>/dev/null | grep -qw ${lib.escapeShellArg id}; then
+        echo "paseo: installing plugin ${full.source}"
+        ${cfg.cli} plugin install ${lib.escapeShellArg full.source} \
+          ${lib.optionalString (full.id != null) "--id ${lib.escapeShellArg full.id}"} \
+          ${lib.optionalString (full.ref != null) "--ref ${lib.escapeShellArg full.ref}"} \
+          || echo "paseo: failed to install ${full.source}" >&2
+      fi
+    '';
+in
+{
+  options.programs.paseo = {
+    enable = lib.mkEnableOption "the Paseo CLI and plugin management";
+
+    package = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = paseo.packages.${pkgs.stdenv.hostPlatform.system}.paseo;
+      defaultText = "paseo.packages.<system>.paseo";
+      description = "Paseo package to install. Set to null to not install one (e.g. when the CLI comes from elsewhere).";
+    };
+
+    cli = lib.mkOption {
+      type = lib.types.str;
+      default = if cfg.package != null then "${cfg.package}/bin/paseo" else "paseo";
+      defaultText = "\${package}/bin/paseo, or \"paseo\" from PATH when package is null";
+      description = "paseo CLI used by plugin installation on activation.";
+    };
+
+    home = lib.mkOption {
+      type = lib.types.str;
+      default = "${config.home.homeDirectory}/.paseo";
+      defaultText = "~/.paseo";
+      description = "Paseo home (daemon state and config.json).";
+    };
+
+    plugins = lib.mkOption {
+      type = lib.types.listOf (lib.types.either lib.types.str pluginType);
+      default = [ ];
+      example = [
+        "acme/review"
+        { source = "github:owner/repo"; ref = "main"; }
+      ];
+      description = ''
+        Plugins to install on activation. Plugins are trusted, unsandboxed
+        code. Listing any enables `pluginsEnabled` in config.json. Removing
+        an entry does not uninstall it (use `paseo plugin remove <id>`).
+      '';
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    home.packages = lib.optional (cfg.package != null) cfg.package;
+
+    home.activation.paseoPlugins = lib.mkIf (cfg.plugins != [ ]) (
+      lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        export PATH=${lib.makeBinPath [ pkgs.jq pkgs.gnugrep pkgs.coreutils ]}:$PATH
+        export PASEO_HOME=${lib.escapeShellArg cfg.home}
+        mkdir -p "$PASEO_HOME"
+        conf="$PASEO_HOME/config.json"
+        [ -f "$conf" ] || echo '{}' > "$conf"
+        if [ "$(jq -r '.pluginsEnabled // false' "$conf")" != "true" ]; then
+          jq '.pluginsEnabled = true' "$conf" > "$conf.tmp" && mv "$conf.tmp" "$conf"
+          echo "paseo: enabled plugins in $conf (run 'paseo reload' if the daemon is running)"
+        fi
+        ${lib.concatMapStrings installLine cfg.plugins}
+      ''
+    );
+  };
+}

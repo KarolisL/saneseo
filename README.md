@@ -1,0 +1,32 @@
+# saneseo
+
+Nix modules for [Paseo](https://github.com/getpaseo/paseo).
+
+- `homeManagerModules.default` — `programs.paseo`: install the CLI, declare plugins.
+- `darwinModules.default` — `services.paseo`: optional launchd daemon and a
+  Caddy reverse proxy bound to a VPN hostname. macOS only (no-op elsewhere).
+
+```nix
+# flake inputs
+saneseo.url = "github:KarolisL/saneseo";
+
+# nix-darwin
+imports = [ inputs.saneseo.darwinModules.default ];
+services.paseo = {
+  enable = true;
+  user = "me";
+  daemon = { enable = true; port = 6768; hostnames = [ ".example.net" ]; };
+  caddy = { enable = true; hostname = "myhost.example.net"; };
+};
+
+# home-manager
+imports = [ inputs.saneseo.homeManagerModules.default ];
+programs.paseo = {
+  enable = true;
+  # package = null;   # CLI provided elsewhere
+  plugins = [ "owner/slug" { source = "github:owner/repo"; ref = "main"; } ];
+};
+```
+
+Plugins are trusted, unsandboxed code; only list sources you have read.
+Removing a plugin from the list does not uninstall it.

@@ -14,7 +14,8 @@
 set -euo pipefail
 
 name=${1:?usage: audit-plugin <name> [new-ref]}
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=${SANESEO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))}
+here=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
 
 entry=$(nix eval --json --file modules/verified-plugins.nix "$name") \

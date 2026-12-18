@@ -15,7 +15,8 @@
 # (or `nix flake update paseo` if <rev> is the current upstream HEAD).
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=${SANESEO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))}
+here=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
 url=https://github.com/getpaseo/paseo.git
 

@@ -48,3 +48,15 @@ The catalog is `modules/verified-plugins.nix`; override a pin with `.ref`.
 audits paseo and every verified plugin at upstream HEAD, seals the clean ones
 under `audits/` (staged, not committed), and moves the pins. Then review,
 commit, push, and run `nix flake update saneseo` in the consumer.
+
+## Installing with `nix profile`
+
+```sh
+nix profile install git+ssh://git@github.com/KarolisL/saneseo#paseo        # audited paseo CLI
+nix profile install git+ssh://git@github.com/KarolisL/saneseo#audit-tools  # audit-plugin, audit-paseo, update-all
+```
+
+`#paseo` only evaluates if this flake's locked paseo commit has a CLEAN seal in
+`audits/paseo/`. The audit tools operate on a saneseo checkout: run them from
+inside it, or set `SANESEO_ROOT`. (The NixOS/darwin/home-manager modules are
+not profile-installable; import them from your system flake.)

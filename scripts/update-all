@@ -14,7 +14,8 @@
 # was rejected. Afterwards: review `git diff --staged`, commit, push, then in the
 # consumer run `nix flake update saneseo`.
 set -uo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
+root=${SANESEO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))}
+here=$(cd "$(dirname "$0")" && pwd); cd "$root"
 
 dry=0; paseo=1; consumer=""; only=()
 while [ $# -gt 0 ]; do case $1 in
@@ -29,7 +30,7 @@ if [ $paseo -eq 1 ] && want paseo; then
   head=$(git ls-remote https://github.com/getpaseo/paseo.git HEAD | cut -f1)
   if [ -f "audits/paseo/$head.md" ]; then uptodate+=("paseo@${head:0:7}")
   elif [ $dry -eq 1 ]; then echo "would audit paseo -> $head"
-  elif scripts/audit-paseo "$head"; then
+  elif "$here/audit-paseo" "$head"; then
     done_+=("paseo@${head:0:7}")
     [ -n "$consumer" ] && (cd "$consumer" && nix flake lock --override-input paseo "github:getpaseo/paseo/$head")
   else failed+=("paseo@${head:0:7}"); fi
@@ -41,7 +42,7 @@ for name in $(nix eval --json --file modules/verified-plugins.nix --apply builti
   head=$(git ls-remote "https://github.com/${source#github:}.git" HEAD | cut -f1)
   if [ -f "audits/$name/$head.md" ]; then uptodate+=("$name@${head:0:7}")
   elif [ $dry -eq 1 ]; then echo "would audit $name -> $head"
-  elif scripts/audit-plugin "$name" "$head"; then done_+=("$name@${head:0:7}")
+  elif "$here/audit-plugin" "$name" "$head"; then done_+=("$name@${head:0:7}")
   else failed+=("$name@${head:0:7}"); fi
 done
 

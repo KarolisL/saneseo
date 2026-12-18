@@ -8,7 +8,53 @@
 
   outputs =
     { self, paseo }:
+    let
+      systems = [ "aarch64-darwin" "x86_64-darwin" "aarch64-linux" "x86_64-linux" ];
+      forAll = f: builtins.listToAttrs (map (s: { name = s; value = f s; }) systems);
+      sealFile = ./audits/paseo + "/${paseo.rev or "none"}.md";
+      sealed = builtins.pathExists sealFile && builtins.match ".*\nVERDICT: CLEAN\n.*" (builtins.readFile sealFile) != null;
+    in
     {
+      packages = forAll (
+        system:
+        let
+          pkgs = paseo.inputs.nixpkgs.legacyPackages.${system};
+        in
+        {
+          # The upstream paseo package, but only evaluates if this flake's paseo
+          # input commit has a CLEAN seal under audits/paseo/.
+          paseo =
+            assert pkgs.lib.assertMsg sealed "saneseo: no CLEAN audit for paseo at ${paseo.rev or "unknown"}";
+            paseo.packages.${system}.paseo;
+
+          # audit-plugin, audit-paseo, update-all. Run from a checkout of saneseo
+          # (or set SANESEO_ROOT); they write seals under ./audits there.
+          audit-tools = pkgs.stdenvNoCC.mkDerivation {
+            pname = "saneseo-audit-tools";
+            version = "0";
+            src = ./scripts;
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            dontBuild = true;
+            installPhase = ''
+              mkdir -p $out/bin
+              for s in audit-plugin audit-paseo update-all; do
+                install -m755 $s $out/bin/$s
+                wrapProgram $out/bin/$s --prefix PATH : ${
+                  pkgs.lib.makeBinPath [ pkgs.git pkgs.jq pkgs.gnugrep pkgs.gnused pkgs.coreutils pkgs.diffutils pkgs.findutils ]
+                }
+              done
+            '';
+          };
+          default = self.packages.${system}.audit-tools;
+        }
+      );
+
+      apps = forAll (system: {
+        update-all = { type = "app"; program = "''${self.packages.${system}.audit-tools}/bin/update-all"; };
+        audit-plugin = { type = "app"; program = "''${self.packages.${system}.audit-tools}/bin/audit-plugin"; };
+        audit-paseo = { type = "app"; program = "''${self.packages.${system}.audit-tools}/bin/audit-paseo"; };
+      });
+
       # home-manager module: programs.paseo (package + plugins). Any platform.
       homeManagerModules.default = import ./modules/home.nix { inherit paseo; };
 

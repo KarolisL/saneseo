@@ -53,7 +53,7 @@ facts="$work/facts.txt"
   echo; echo "### Lifecycle scripts across package.json files"
   git ls-files '*package.json' | while read -r p; do
     s=$(git show "$new:$p" | jq -c '.scripts // {} | with_entries(select(.key|test("^(pre|post)?(install|prepare|prepack|publish)$")))' 2>/dev/null || true)
-    [ -n "$s" ] && [ "$s" != "{}" ] && echo "$p $s"
+    if [ -n "$s" ] && [ "$s" != "{}" ]; then echo "$p $s"; fi
   done
   if git cat-file -e "$new:package-lock.json" 2>/dev/null; then
     echo; echo "### lockfile: packages with install scripts"

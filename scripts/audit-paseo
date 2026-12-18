@@ -62,6 +62,25 @@ facts="$work/facts.txt"
     echo; echo "### lockfile: resolved URLs NOT on registry.npmjs.org"
     git show "$new:package-lock.json" | jq -r '.packages|to_entries[]|select(.value.resolved and (.value.resolved|startswith("https://registry.npmjs.org/")|not))|"\(.key) \(.value.resolved)"'
   fi
+  if git cat-file -e "$new:package-lock.json" 2>/dev/null; then
+    echo; echo "### non-registry dependencies, downloaded and verified by the script"
+    echo "(extracted under .external-deps/<name>/ in the working directory; never executed)"
+    git show "$new:package-lock.json" | jq -r '.packages|to_entries[]|select(.value.resolved and (.value.resolved|startswith("https://registry.npmjs.org/")|not) and (.value.resolved|test("^https://.*\\.(tgz|tar\\.gz)$")))|"\(.key)\t\(.value.resolved)\t\(.value.integrity)\t\(.value.version)"' | while IFS=$'\t' read -r key url integ ver; do
+      n=${key##*node_modules/}; d=".external-deps/$n"; mkdir -p "$d/pkg" "$d/npm"
+      if curl -sSLf -o "$d/pkg.tgz" "$url"; then
+        got="sha512-$(openssl dgst -sha512 -binary "$d/pkg.tgz" | base64 | tr -d '\n')"
+        [ "$got" = "$integ" ] && echo "$n: integrity OK ($url)" || echo "$n: INTEGRITY MISMATCH expected $integ got $got"
+        tar -xzf "$d/pkg.tgz" -C "$d/pkg" --no-same-owner
+        echo "$n: lifecycle scripts: $(jq -c '.scripts // {} | with_entries(select(.key|test("^(pre|post)?(install|prepare|prepack|publish)$")))' "$d/pkg/package/package.json")"
+        # Compare with the registry tarball of the same base version, if one exists.
+        if (cd "$d/npm" && npm pack "$n@$ver" --silent >/dev/null 2>&1) && tar -xzf "$d"/npm/*.tgz -C "$d/npm" --no-same-owner 2>/dev/null; then
+          echo "$n: diff vs registry $n@$ver (files differing / only-in lines):"
+          diff -rq "$d/npm/package" "$d/pkg/package" | head -40
+          diff -ru -x '*.map' -x '*.d.ts' "$d/npm/package" "$d/pkg/package" | grep -E '^\+' | grep -vE '^\+\+\+' | grep -E 'https?://|child_process|exec|spawn|eval|new Function|fetch\(|node:(http|https|net|dns)|process\.env|writeFile' | head -20 | sed "s/^/  added-risky: /"
+        else echo "$n: no registry tarball for $ver to compare"; fi
+      else echo "$n: DOWNLOAD FAILED ($url)"; fi
+    done
+  fi
   if [ -n "$base" ]; then
     echo; echo "### commits since baseline: $(git rev-list --count "$base..$new")"
     git diff --stat "$base" "$new" | tail -40
@@ -94,6 +113,11 @@ SCOPE
   auto-update and download logic, plugin loading, process/shell execution, credential and
   token handling, postinstall/build scripts, and the Nix packaging. Verdict CLEAN only if
   those areas are clean; list what you did not read.
+Non-registry dependencies were downloaded by the script into .external-deps/<name>/pkg/package
+(and the same-version registry copy, if any, in .../npm/package). Read what differs; judge
+the fork's own code, who published it, and whether the integrity check passed. A fork that
+is a small, readable, non-network, non-exec change over its upstream is acceptable;
+unreadable, unverifiable or integrity-mismatched ones are not.
 Look for: exfiltration or undisclosed outbound calls, new telemetry, hardcoded endpoints/keys,
 auth bypass or widened bind addresses, eval/obfuscated or minified-only code, fetch-and-run,
 install-time scripts, new/changed/non-registry dependencies, typosquats, changed integrity

@@ -45,6 +45,7 @@ if [ -z "$base" ]; then
 fi
 
 facts="$work/facts.txt"
+set +e +o pipefail
 {
   echo "## Facts (computed by script, not by the model)"
   echo "repo: $url; reviewed commit: $new; tree: $(git rev-parse "$new^{tree}")"
@@ -90,6 +91,7 @@ facts="$work/facts.txt"
     done
   fi
 } > "$facts"
+set -eo pipefail
 
 prompt="$work/prompt.txt"
 cat > "$prompt" <<PROMPT

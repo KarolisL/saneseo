@@ -6,7 +6,7 @@
   better-paseo = {
     source = "github:RoundRedDot/better-paseo";
     id = "better-paseo";
-    ref = "b2089de4d607e64e2eadb1167bc87eb678d494e7";
+    ref = "552ff37ebb9884f52371b333382063ef82e35303";
   };
   sidebar-organizer = {
     source = "github:pedrozimmermannsoares/paseo-sidebar-organizer";

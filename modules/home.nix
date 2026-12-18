@@ -30,12 +30,12 @@ let
   };
 
   catalog = import ./verified-plugins.nix;
-  verified = lib.mapAttrsToList (_: v: v) (
+  verified = lib.mapAttrsToList (name: v: v // { inherit name; }) (
     lib.filterAttrs (_: v: v.enable) (
       lib.mapAttrs (name: v: catalog.${name} // { inherit (v) enable; ref = if v.ref != null then v.ref else catalog.${name}.ref; }) cfg.verifiedPlugins
     )
   );
-  allPlugins = cfg.plugins ++ map (v: removeAttrs v [ "enable" ]) verified;
+  allPlugins = cfg.plugins ++ map (v: removeAttrs v [ "enable" "name" ]) verified;
 
   normalize = p: if builtins.isString p then { source = p; } else p;
 
@@ -126,6 +126,19 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # A pin is only usable if a CLEAN audit for that exact commit is committed
+    # under audits/ (produced by scripts/audit-plugin).
+    assertions = map (
+      v:
+      let
+        seal = ../audits + "/${v.name}/${v.ref}.md";
+      in
+      {
+        assertion = builtins.pathExists seal && lib.hasInfix "\nVERDICT: CLEAN\n" (builtins.readFile seal);
+        message = "saneseo: no CLEAN audit for ${v.name} at ${v.ref}. Run scripts/audit-plugin ${v.name} ${v.ref}";
+      }
+    ) verified;
+
     home.packages = lib.optional (cfg.package != null) cfg.package;
 
     home.activation.paseoPlugins = lib.mkIf (allPlugins != [ ]) (

@@ -100,7 +100,7 @@ malicious behaviour AND no unacceptable supply-chain risk; when unsure, SUSPICIO
 ## Findings (with file:line; say "none" if none)
 PROMPT
 
-: "${AUDIT_CMD:=claude -p --allowedTools Read,Grep,Glob}"
+: "${AUDIT_CMD:=claude -p --allowedTools Read,Grep,Glob,\"Bash(git diff:*)\",\"Bash(git log:*)\",\"Bash(git show:*)\"}"
 echo "auditing $id $old -> $new with: $AUDIT_CMD" >&2
 report="$work/report.md"
 bash -c "$AUDIT_CMD" < "$prompt" > "$report"

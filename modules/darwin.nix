@@ -4,6 +4,7 @@
 { paseo }:
 {
   config,
+  options,
   lib,
   pkgs,
   ...
@@ -100,6 +101,19 @@ in
 
   config = lib.mkIf (cfg.enable && isDarwin) (
     lib.mkMerge [
+      # The default package is only usable if audits/paseo/<rev>.md holds a CLEAN
+      # seal for the exact upstream commit (scripts/audit-paseo).
+      (lib.mkIf (!options.services.paseo.package.isDefined && paseo ? rev) {
+        assertions = [
+          {
+            assertion =
+              builtins.pathExists (../audits + "/paseo/${paseo.rev}.md")
+              && lib.hasInfix "\nVERDICT: CLEAN\n" (builtins.readFile (../audits + "/paseo/${paseo.rev}.md"));
+            message = "saneseo: no CLEAN audit for paseo at ${paseo.rev}. Run scripts/audit-paseo ${paseo.rev}";
+          }
+        ];
+      })
+
       (lib.mkIf cfg.installPackage { environment.systemPackages = [ cfg.package ]; })
 
       # `command` (not serviceConfig.ProgramArguments): nix-darwin wraps it in

@@ -11,7 +11,7 @@
 
 let
   cfg = config.services.paseo;
-  isDarwin = pkgs.stdenv.isDarwin;
+  isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
   listen = "${cfg.daemon.address}:${toString cfg.daemon.port}";
   home = cfg.homeDir;
 in

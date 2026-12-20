@@ -46,22 +46,43 @@ let
     else
       lib.last (lib.splitString "/" (lib.head (lib.splitString "@" (lib.removePrefix "npm:" p.source))));
 
+  # Directory sources run in place from that folder, so installing "if absent" would leave
+  # an old path installed after the source moves (a new store path on every content change).
+  # For those, compare the installed path and reinstall when it differs.
   installLine =
     raw:
     let
       p = normalize raw;
       full = { id = null; ref = null; } // p;
       id = idOf full;
-    in
-    ''
-      if ! ${cfg.cli} plugin ls 2>/dev/null | grep -qw ${lib.escapeShellArg id}; then
+      isDirectory = lib.hasPrefix "/" full.source;
+      installCmd = ''
         echo "paseo: installing plugin ${full.source}"
         ${cfg.cli} plugin install ${lib.escapeShellArg full.source} \
           ${lib.optionalString (full.id != null) "--id ${lib.escapeShellArg full.id}"} \
           ${lib.optionalString (full.ref != null) "--ref ${lib.escapeShellArg full.ref}"} \
           || echo "paseo: failed to install ${full.source}" >&2
-      fi
-    '';
+      '';
+    in
+    if isDirectory then
+      ''
+        installed=$(${cfg.cli} plugin ls --json 2>/dev/null \
+          | jq -r --arg id ${lib.escapeShellArg id} '.[] | select(.id == $id) | .path' || true)
+        if [ "$installed" != ${lib.escapeShellArg full.source} ]; then
+          if [ -n "$installed" ]; then
+            echo "paseo: plugin ${id} moved ($installed), reinstalling"
+            ${cfg.cli} plugin remove ${lib.escapeShellArg id} \
+              || echo "paseo: failed to remove ${id}" >&2
+          fi
+          ${installCmd}
+        fi
+      ''
+    else
+      ''
+        if ! ${cfg.cli} plugin ls 2>/dev/null | grep -qw ${lib.escapeShellArg id}; then
+          ${installCmd}
+        fi
+      '';
 in
 {
   options.programs.paseo = {
@@ -121,6 +142,10 @@ in
         Plugins to install on activation. Plugins are trusted, unsandboxed
         code. Listing any enables `pluginsEnabled` in config.json. Removing
         an entry does not uninstall it (use `paseo plugin remove <id>`).
+
+        An absolute directory source is reinstalled when its path changes, so
+        pass a content-addressed copy to follow edits:
+        `source = "''${builtins.path { path = ./my-plugin; name = "my-plugin"; }}";`
       '';
     };
   };

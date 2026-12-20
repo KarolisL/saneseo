@@ -31,6 +31,23 @@ programs.paseo = {
 Plugins are trusted, unsandboxed code; only list sources you have read.
 Removing a plugin from the list does not uninstall it.
 
+### Your own plugins
+
+An absolute directory is a valid source. Paseo runs the plugin from that folder,
+so pass a content-addressed copy from your flake: it follows your edits and is
+reinstalled whenever its store path changes.
+
+```nix
+programs.paseo.plugins = [
+  {
+    id = "my-plugin";
+    source = "${builtins.path { path = ./paseo-plugins/my-plugin; name = "my-plugin"; }}";
+  }
+];
+```
+
+Directory sources are not audited (there is no commit to seal); they are your own code.
+
 ## Verified plugins
 
 Pinned (by commit) third-party plugins, enabled by name:

@@ -66,6 +66,17 @@ in
           non-local name; a leading dot matches subdomains.
         '';
       };
+      environment = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = { };
+        example = {
+          OPENIDEA_PUBLIC_HOST = "myhost.example.net";
+        };
+        description = ''
+          Extra environment variables for the daemon, which its plugins inherit. The
+          fixed variables (HOME, PASEO_HOME, PASEO_LISTEN, PATH) cannot be overridden.
+        '';
+      };
       logDir = lib.mkOption {
         type = lib.types.str;
         default = "${home}/Library/Logs";
@@ -124,7 +135,7 @@ in
           command = "${cfg.package}/bin/paseo-server";
           serviceConfig = {
             Label = "local.paseo";
-            EnvironmentVariables = {
+            EnvironmentVariables = cfg.daemon.environment // {
               HOME = home;
               PASEO_HOME = "${home}/.paseo";
               PASEO_LISTEN = listen;
